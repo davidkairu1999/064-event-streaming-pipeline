@@ -1,0 +1,64 @@
+Project 064 local storage-only demonstration (Darwin)
+No broker is started or tested here. Genuine Kafka integration is separately verified in Linux CI.
+
+$ streamlab init --db <owned-temp>/sink.sqlite
+{
+  "format": "project100-streamlab",
+  "version": 1
+}
+
+$ streamlab process --offset 0 (local storage)
+{
+  "event_id": "event-0",
+  "next_offset": 1,
+  "replayed": false,
+  "status": "accepted"
+}
+
+$ streamlab process --offset 0 (same receipt replay)
+{
+  "event_id": "event-0",
+  "next_offset": 1,
+  "replayed": true,
+  "status": "accepted"
+}
+
+$ streamlab process --offset 1 (duplicate event)
+{
+  "event_id": "event-0",
+  "next_offset": 2,
+  "replayed": false,
+  "status": "duplicate"
+}
+
+$ streamlab process --offset 2 (hash-only quarantine)
+{
+  "event_id": null,
+  "next_offset": 3,
+  "replayed": false,
+  "status": "rejected"
+}
+
+$ streamlab process --offset 3 (conflicting ID; exit 2)
+{
+  "error": "conflicting event identifier"
+}
+
+$ streamlab status (separate-process persistence)
+{
+  "events": 1,
+  "positions": [
+    {
+      "next_offset": 3,
+      "partition": 1,
+      "topic": "p100-064-storage-demo-orders"
+    }
+  ],
+  "receipts": 3,
+  "rejections": 1,
+  "revenue_cents": 125
+}
+
+VERIFIED locally: storage transactions, receipt replay, event deduplication, quarantine,
+conflict refusal, persisted 125 cents, unchanged source hashes/mtimes and owned temporary cleanup.
+Broker delivery, offset commits and consumer restart are not claimed by this local demonstration.

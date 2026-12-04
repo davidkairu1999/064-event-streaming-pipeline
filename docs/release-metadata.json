@@ -1,0 +1,39 @@
+{
+  "title": "Event Streaming Pipeline",
+  "description": "A genuine Kafka-compatible event laboratory with two-partition publication, transactional SQLite persistence, durable deduplication, explicit offset commits and restart/replay verification. Personal learning remains pending.",
+  "technologies": [
+    "Python 3.12",
+    "Redpanda 26.3.1",
+    "Kafka protocol",
+    "confluent-kafka 2.16.2",
+    "SQLite",
+    "Docker Compose",
+    "SHA-256",
+    "pytest",
+    "GitHub Actions"
+  ],
+  "architecture": "A resource-limited loopback Redpanda broker receives schema-versioned synthetic events keyed by order ID across two stable partitions. Consumers commit SQLite events, receipts, positions and hash-only rejections atomically, then synchronously commit Kafka offsets; persisted fingerprints make the crash-window replay repeat-safe.",
+  "challenges": [
+    "Keeping broker offset commits strictly after durable sink transactions while safely replaying the crash window.",
+    "Distinguishing duplicate event delivery from conflicting IDs and conflicting payloads at persisted offsets.",
+    "Verifying actual partition-local ordering and restart behavior without claiming local Docker runtime evidence when Docker is unavailable."
+  ],
+  "decisions": [
+    "Use at-least-once delivery with transactional local deduplication; explicitly disable automatic offset commit and storage.",
+    "Bound message sizes, retries, consumer deadlines and hash-only invalid-event quarantine.",
+    "Use two explicit partitions, a deterministic SHA-256 order-key mapping, pinned broker/client versions and owned loopback Compose resources."
+  ],
+  "limitations": [
+    "At-least-once delivery; no universal exactly-once processing or global cross-partition order.",
+    "Single local SQLite sink and single development broker; dev-container fsync bypass prevents production durability claims.",
+    "New owned topics begin at offset zero; missing contiguous history fails closed. Receipt/event caps require a new isolated lab run when reached.",
+    "The reserved dead-letter topic is unimplemented; invalid payloads are retained only as hashes and reason codes."
+  ],
+  "challenge": "Add a bounded dead-letter topic with explicit synthetic replay and idempotency verification. Reserved; unimplemented.",
+  "resume_draft": "Built a Kafka-compatible streaming laboratory with stable partition keys, transactional SQLite receipts, event deduplication, explicit post-processing offset commits and a real-broker restart/replay verification harness.",
+  "learningOutcomes": [
+    "Pending personal review: Kafka partition ordering, consumer groups and at-least-once delivery.",
+    "Pending personal walkthrough: trace SQLite transactions, post-processing offset commits and restart replay.",
+    "Pending independent practice: bounded dead-letter topic with synthetic replay and idempotency checks."
+  ]
+}

@@ -1,0 +1,26 @@
+[
+  {
+    "version": 1,
+    "event_id": "event-0",
+    "order_id": "order-0",
+    "quantity": 1,
+    "unit_cents": 125,
+    "occurred_at": "2026-01-01T00:00:00Z"
+  },
+  {
+    "version": 1,
+    "event_id": "event-1",
+    "order_id": "order-1",
+    "quantity": 2,
+    "unit_cents": 125,
+    "occurred_at": "2026-01-01T00:00:00Z"
+  },
+  {
+    "version": 1,
+    "event_id": "event-2",
+    "order_id": "order-2",
+    "quantity": 3,
+    "unit_cents": 125,
+    "occurred_at": "2026-01-01T00:00:00Z"
+  }
+]

@@ -1,0 +1,61 @@
+name: ${P100_PROJECT:?Select a unique p100-064- instance}
+services:
+  broker:
+    image: docker.io/redpandadata/redpanda:v26.3.1@sha256:260532f70fd840bf2159106bd4ef900f199c1f5ca2a23cb362642320513b90f5
+    container_name: ${P100_PROJECT}-broker
+    user: "101:101"
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --memory=768M
+      - --reserve-memory=0M
+      - --kafka-addr=0.0.0.0:19064
+      - --advertise-kafka-addr=127.0.0.1:19064
+      - --rpc-addr=0.0.0.0:33145
+      - --advertise-rpc-addr=broker:33145
+      - --set
+      - redpanda.auto_create_topics_enabled=false
+      - --set
+      - redpanda.default_topic_replications=1
+      - --default-log-level=warn
+    environment:
+      REDPANDA_PROTECTED_MODE: "false"
+    ports:
+      - "127.0.0.1:19064:19064"
+    mem_limit: 1200m
+    cpus: 1.0
+    pids_limit: 128
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: 1m
+        max-file: "2"
+    volumes:
+      - data:/var/lib/redpanda/data
+    networks: [streaming]
+    labels:
+      org.project100.mission: "064"
+      org.project100.instance: ${P100_PROJECT}
+    healthcheck:
+      test: ["CMD", "rpk", "cluster", "info", "-X", "brokers=127.0.0.1:19064"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+networks:
+  streaming:
+    name: ${P100_PROJECT}-network
+    labels:
+      org.project100.mission: "064"
+      org.project100.instance: ${P100_PROJECT}
+volumes:
+  data:
+    name: ${P100_PROJECT}-data
+    labels:
+      org.project100.mission: "064"
+      org.project100.instance: ${P100_PROJECT}

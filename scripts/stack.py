@@ -1,0 +1,323 @@
+"""Bounded local Docker lifecycle; delete only resources with verified ownership."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import socket
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+IMAGE = (
+    "docker.io/redpandadata/redpanda:v26.3.1@"
+    "sha256:260532f70fd840bf2159106bd4ef900f199c1f5ca2a23cb362642320513b90f5"
+)
+MISSION_LABEL = "org.project100.mission"
+INSTANCE_LABEL = "org.project100.instance"
+COMPOSE_LABEL = "com.docker.compose.project"
+
+
+class StackError(RuntimeError):
+    """Controlled runtime or ownership failure; raw Docker diagnostics stay private."""
+
+
+def instance(project: str) -> str:
+    if not isinstance(project, str) or not re.fullmatch(r"p100-064-[a-z0-9-]{1,40}", project):
+        raise StackError("P100_PROJECT must be a unique p100-064- lowercase instance")
+    return project
+
+
+def owned_directory(relative: str) -> Path:
+    path = ROOT / relative
+    if path.resolve() != path or path.is_symlink() or not path.is_relative_to(ROOT):
+        raise StackError("redirected project runtime directory")
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if not path.is_dir():
+        raise StackError("invalid project runtime directory")
+    return path
+
+
+def _execute(arguments, *, timeout=20, env=None, allow_missing=False):
+    try:
+        process = subprocess.run(
+            arguments,
+            cwd=ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise StackError("Docker command unavailable or deadline exceeded") from exc
+    if process.returncode:
+        if allow_missing and process.returncode == 1 and "no such" in process.stderr.lower():
+            return None
+        raise StackError("Docker command failed; no unverified cleanup performed")
+    return process.stdout.strip()
+
+
+def local_docker_host() -> str:
+    """Inspect one selected context; reject ambient or remote endpoint redirection."""
+    if any(
+        os.environ.get(k)
+        for k in (
+            "DOCKER_HOST",
+            "DOCKER_CONTEXT",
+            "DOCKER_TLS_VERIFY",
+            "DOCKER_CERT_PATH",
+            "DOCKER_CONFIG",
+        )
+    ):
+        raise StackError("clear ambient Docker overrides; use P100_DOCKER_CONTEXT explicitly")
+    context = os.environ.get("P100_DOCKER_CONTEXT", "default")
+    if not re.fullmatch(r"[a-zA-Z0-9_.-]{1,80}", context):
+        raise StackError("invalid Docker context name")
+    raw = _execute(
+        [
+            "docker",
+            "context",
+            "inspect",
+            context,
+            "--format",
+            "{{json .Endpoints.docker.Host}}",
+        ]
+    )
+    try:
+        host = json.loads(raw)
+    except (ValueError, TypeError) as exc:
+        raise StackError("Docker context endpoint unavailable") from exc
+    if not isinstance(host, str) or not re.fullmatch(r"unix:///[^\s?#]+", host):
+        raise StackError("only an explicitly inspected local Unix Docker socket is permitted")
+    return host
+
+
+class Docker:
+    def __init__(self, project):
+        self.project = instance(project)
+        self.host = local_docker_host()
+        # Isolate public image pulls from the operator's authentication/credential helpers.
+        self.config = owned_directory(".scratch/docker-config")
+        config_file = self.config / "config.json"
+        if config_file.is_symlink() or config_file.resolve() != config_file:
+            raise StackError("redirected Docker configuration")
+        if not config_file.exists():
+            with config_file.open("x", encoding="utf-8") as stream:
+                stream.write("{}\n")
+        if config_file.read_text(encoding="utf-8").strip() != "{}":
+            raise StackError("project Docker configuration must remain empty")
+        self.prefix = ["docker", "--config", str(self.config), "--host", self.host]
+        self.env = {**os.environ, "P100_PROJECT": self.project}
+        self.command("info", "--format", "{{.ServerVersion}}")
+
+    def command(self, *arguments, timeout=20, allow_missing=False):
+        return _execute(
+            [*self.prefix, *arguments],
+            timeout=timeout,
+            env=self.env,
+            allow_missing=allow_missing,
+        )
+
+    def compose(self, *arguments, timeout=30):
+        return self.command(
+            "compose",
+            "--project-name",
+            self.project,
+            "--file",
+            str(ROOT / "compose.yaml"),
+            *arguments,
+            timeout=timeout,
+        )
+
+    def inspect(self, kind, identifier):
+        raw = self.command(kind, "inspect", identifier, allow_missing=True)
+        if raw is None:
+            return None
+        try:
+            result = json.loads(raw)
+            if len(result) != 1 or not isinstance(result[0], dict):
+                raise ValueError
+            return result[0]
+        except (ValueError, TypeError) as exc:
+            raise StackError("unexpected Docker resource inventory") from exc
+
+    def inventory(self):
+        resources = {"container": [], "network": [], "volume": []}
+        for kind in resources:
+            raw = self.command(
+                kind,
+                "ls",
+                *(["--all"] if kind == "container" else []),
+                "--quiet",
+                "--filter",
+                f"label={COMPOSE_LABEL}={self.project}",
+            )
+            identifiers = raw.splitlines() if raw else []
+            if len(identifiers) > 8:
+                raise StackError("unexpected resource count; refusing broad cleanup")
+            for identifier in identifiers:
+                record = self.inspect(kind, identifier)
+                if record is None:
+                    raise StackError("resource changed during inventory")
+                labels = (
+                    record.get("Config", {}).get("Labels", {})
+                    if kind == "container"
+                    else record.get("Labels", {})
+                )
+                expected = {
+                    MISSION_LABEL: "064",
+                    INSTANCE_LABEL: self.project,
+                    COMPOSE_LABEL: self.project,
+                }
+                if not isinstance(labels, dict) or any(
+                    labels.get(k) != v for k, v in expected.items()
+                ):
+                    raise StackError("resource ownership labels mismatch; cleanup refused")
+                resources[kind].append(record)
+        return resources
+
+
+def _summary(docker, resources):
+    containers = []
+    for record in resources["container"]:
+        state = record.get("State", {})
+        containers.append(
+            {
+                "id": record["Id"],
+                "name": record.get("Name", "").lstrip("/"),
+                "running": state.get("Running", False),
+                "health": state.get("Health", {}).get("Status", "unavailable"),
+                "image_id": record.get("Image"),
+            }
+        )
+    return {
+        "project": docker.project,
+        "broker": "127.0.0.1:19064",
+        "topic": docker.project + "-orders",
+        "image": IMAGE,
+        "containers": containers,
+        "networks": [r["Name"] for r in resources["network"]],
+        "volumes": [r["Name"] for r in resources["volume"]],
+    }
+
+
+def status(project):
+    docker = Docker(project)
+    return _summary(docker, docker.inventory())
+
+
+def _remove(docker):
+    resources = docker.inventory()
+    removed = {kind: [] for kind in resources}
+    for record in resources["container"]:
+        identifier = record["Id"]
+        if record.get("State", {}).get("Running"):
+            docker.command("container", "stop", "--time", "15", identifier, timeout=25)
+        docker.command("container", "rm", identifier)
+        removed["container"].append(identifier)
+    for kind in ("network", "volume"):
+        for record in resources[kind]:
+            identifier = record["Id"] if kind == "network" else record["Name"]
+            docker.command(kind, "rm", identifier)
+            removed[kind].append(identifier)
+    remaining = docker.inventory()
+    if any(remaining.values()):
+        raise StackError("owned resources remain after cleanup")
+    return {
+        "project": docker.project,
+        "cleanup": "PASS",
+        "removed": removed,
+        "remaining": remaining,
+        "retained": ["shared image cache", "project scanner advisory cache and evidence"],
+    }
+
+
+def stop(project):
+    """Remove exact verified resource IDs; never prune or remove images/shared caches."""
+    return _remove(Docker(project))
+
+
+def start(project):
+    docker = Docker(project)
+    if any(docker.inventory().values()):
+        raise StackError("instance already exists; select a new name or inspect and clean it")
+    for kind, suffix in (("container", "broker"), ("network", "network"), ("volume", "data")):
+        if docker.inspect(kind, docker.project + "-" + suffix) is not None:
+            raise StackError("target resource name already exists; refusing adoption")
+    with socket.socket() as probe:
+        try:
+            probe.bind(("127.0.0.1", 19064))
+        except OSError as exc:
+            raise StackError("loopback broker port is already occupied") from exc
+    docker.compose("config", "--quiet")
+    docker.command("pull", IMAGE, timeout=180)
+    image_id = docker.inspect("image", IMAGE)["Id"]
+    try:
+        docker.compose(
+            "up",
+            "--detach",
+            "--wait",
+            "--wait-timeout",
+            "120",
+            "--pull",
+            "never",
+            "--no-build",
+            timeout=150,
+        )
+        resources = docker.inventory()
+        if [len(resources[k]) for k in ("container", "network", "volume")] != [1, 1, 1]:
+            raise StackError("unexpected stack resource inventory")
+        broker = resources["container"][0]
+        host = broker["HostConfig"]
+        if (
+            broker["Image"] != image_id
+            or broker["Config"].get("User") != "101:101"
+            or host.get("Privileged")
+            or host.get("Memory") != 1200 * 1024 * 1024
+            or host.get("NanoCpus") != 1_000_000_000
+            or host.get("PidsLimit") != 128
+            or "ALL" not in host.get("CapDrop", [])
+            or not any(
+                option.startswith("no-new-privileges") for option in host.get("SecurityOpt", [])
+            )
+            or host.get("PortBindings")
+            != {"19064/tcp": [{"HostIp": "127.0.0.1", "HostPort": "19064"}]}
+            or len(broker.get("Mounts", [])) != 1
+            or broker["Mounts"][0].get("Type") != "volume"
+            or broker["Mounts"][0].get("Name") != docker.project + "-data"
+            or not broker["State"]["Running"]
+            or broker["State"].get("Health", {}).get("Status") != "healthy"
+        ):
+            raise StackError("runtime resource bounds or isolation checks failed")
+        return _summary(docker, resources) | {"startup": "PASS", "isolation_verified": True}
+    except BaseException:
+        _remove(docker)
+        raise
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=("up", "down", "status"))
+    args = parser.parse_args(argv)
+    try:
+        project = instance(os.environ.get("P100_PROJECT", ""))
+        result = {"up": start, "down": stop, "status": status}[args.command](project)
+    except (StackError, OSError, ValueError, KeyError) as exc:
+        print(
+            json.dumps(
+                {
+                    "status": "FAIL",
+                    "error": str(exc) if isinstance(exc, StackError) else type(exc).__name__,
+                }
+            )
+        )
+        return 2
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
