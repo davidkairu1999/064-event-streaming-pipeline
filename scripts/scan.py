@@ -1,4 +1,4 @@
-"""Scan the actual pinned broker image; unavailable or fixable serious findings fail."""
+"""Scan the actual derived broker image; unavailable or fixable serious findings fail."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ import urllib.request
 from io import BytesIO
 from pathlib import Path
 
-from stack import IMAGE, ROOT, Docker, StackError, instance, owned_directory
+from stack import BASE_IMAGE, ROOT, Docker, StackError, image_name, instance, owned_directory
 
 VERSION = "0.77.0"
 ARCHIVE_SHA256 = "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6"
@@ -57,7 +57,7 @@ def install_trivy(directory):
     return target
 
 
-def summarize(report):
+def summarize(report, image):
     counts = {}
     fixable = {}
     advisories = set()
@@ -74,7 +74,8 @@ def summarize(report):
     serious = sum(fixable.get(level, 0) for level in ("CRITICAL", "HIGH"))
     return {
         "status": "scanned",
-        "image": IMAGE,
+        "image": image,
+        "base_image": BASE_IMAGE,
         "finding_count": findings,
         "detected_package_occurrences": sum(
             len(result.get("Packages", []) or []) for result in report.get("Results", [])
@@ -86,7 +87,7 @@ def summarize(report):
         "gate": "REVIEW_REQUIRED" if serious else "NO_FIXABLE_SERIOUS_FINDINGS",
         "count_method": "Each vulnerability/package occurrence; unique advisory IDs separately.",
         "scope": (
-            "Detected OS and language packages in the pinned Linux broker image; "
+            "Detected OS and language packages in the actual derived Linux broker image; "
             "not a guarantee of complete native C++ dependency coverage."
         ),
         "limitations": (
@@ -101,14 +102,14 @@ def main():
         "scanner": "Trivy",
         "version": VERSION,
         "archive_sha256": ARCHIVE_SHA256,
-        "image": IMAGE,
+        "base_image": BASE_IMAGE,
         "status": "unavailable",
         "policy": (
             "Exit 2 when unavailable; exit 3 for fixable HIGH/CRITICAL findings; "
             "retain all findings for review."
         ),
     }
-    summary = {"status": "unavailable", "image": IMAGE, "gate": "INCOMPLETE"}
+    summary = {"status": "unavailable", "base_image": BASE_IMAGE, "gate": "INCOMPLETE"}
     output = evidence / "image-scan.json"
     exit_code = 2
     try:
@@ -118,11 +119,18 @@ def main():
         if os.uname().sysname != "Linux" or os.uname().machine != "x86_64":
             raise StackError("pinned scanner requires Linux amd64; local scan was not performed")
         docker = Docker(instance(os.environ.get("P100_PROJECT", "")))
-        image_metadata = json.loads(docker.command("image", "inspect", IMAGE))
-        if len(image_metadata) != 1:
-            raise StackError("pinned local image unavailable")
-        report["image_id"] = image_metadata[0]["Id"]
-        report["image_repo_digests"] = image_metadata[0].get("RepoDigests", [])
+        image = image_name(docker.project)
+        report["image"] = summary["image"] = image
+        image_metadata = docker.owned_image()
+        if image_metadata is None:
+            raise StackError("owned derived image unavailable")
+        image_id = image_metadata["Id"]
+        containers = docker.inventory()["container"]
+        if len(containers) != 1 or containers[0].get("Image") != image_id:
+            raise StackError("scan target does not match the actual broker image")
+        report["image_id"] = image_id
+        report["image_repo_digests"] = image_metadata.get("RepoDigests", [])
+        report["runtime_image_match"] = True
         directory = owned_directory(".tools")
         cache = owned_directory(".tools/cache")
         with tempfile.TemporaryDirectory(prefix="scan-", dir=directory) as temporary:
@@ -150,7 +158,7 @@ def main():
                     "json",
                     "--output",
                     str(output),
-                    IMAGE,
+                    image_id,
                 ],
                 cwd=ROOT,
                 env={**os.environ, "DOCKER_CONFIG": str(docker.config)},
@@ -170,7 +178,11 @@ def main():
                 or not any(result.get("Packages") for result in scanned["Results"])
             ):
                 raise StackError("scanner returned no usable package inventory")
-            summary = summarize(scanned)
+            if scanned.get("Metadata", {}).get("ImageID") != image_id:
+                raise StackError("scanner inventory does not match the inspected broker image")
+            summary = summarize(scanned, image)
+            summary["image_id"] = image_id
+            summary["runtime_image_match"] = True
             summary["inventory_sha256"] = hashlib.sha256(output.read_bytes()).hexdigest()
             report["status"] = "scanned"
             report["summary"] = summary

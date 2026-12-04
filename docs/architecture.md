@@ -126,11 +126,35 @@ The topic has two partitions and replication factor one; its creation requests
 is asynchronous and is not a hard disk quota. Small deterministic fixtures and
 short-lived owned volumes provide the operational bound for this experiment.
 
-The image is pinned by version and SHA-256 manifest:
+The broker build starts from this version- and SHA-256-pinned Redpanda base:
 
 ```text
 docker.io/redpandadata/redpanda:v26.3.1@sha256:260532f70fd840bf2159106bd4ef900f199c1f5ca2a23cb362642320513b90f5
 ```
+
+The stack builds an instance-specific derived image tagged
+`${P100_PROJECT}-broker:1.0.0`. It keeps the Redpanda version and applies only these
+six explicit Debian security-package upgrades:
+
+| Package | Exact requested version |
+| --- | --- |
+| `krb5-locales` | `1.21.3-5+deb13u2` |
+| `libgssapi-krb5-2` | `1.21.3-5+deb13u2` |
+| `libk5crypto3` | `1.21.3-5+deb13u2` |
+| `libkrb5-3` | `1.21.3-5+deb13u2` |
+| `libkrb5support0` | `1.21.3-5+deb13u2` |
+| `libzstd1` | `1.5.7+dfsg-1+deb13u1` |
+
+Package installation uses the official Debian `trixie-security` source and signed
+metadata; no private registry or cloud credentials are supplied. A simulated
+installation plan is allowlisted to these six packages before changes are made,
+and their installed versions are asserted afterward. Exact version
+availability is a build prerequisite, and unavailable versions must fail rather
+than silently resolving to different package versions. Build-time package changes
+are separate from runtime permissions: the broker runs as UID/GID 101 after the
+build. The actual derived image ID and package inventory, rather than a tag alone,
+identify the image examined by runtime checks and scanning. The image is local to
+this owned laboratory instance and is not pushed to a registry.
 
 One nonroot broker runs with one CPU, 768M Seastar memory, a 1,200 MiB container
 memory cap and 128 PIDs. It drops Linux capabilities and enables no-new-privileges.
@@ -143,14 +167,22 @@ configuration; this is not a hardened production container baseline.
 `scripts/stack.py` rejects remote Docker endpoints, ambient Docker overrides,
 resource-name collisions and an occupied Kafka port. It inspects a selected local
 Unix-socket context and uses an empty project Docker configuration for image
-pulls. Startup verifies the actual image ID, health, user, mounts, published port
-and resource limits. Startup has separate pull/Compose deadlines. Shutdown stops
+pulls and the bounded derived-image build. Startup verifies the actual derived
+image ID, health, user, mounts, published port and resource limits. Startup has
+separate pull/build/Compose deadlines; the derived-image build has a 300-second
+deadline. Shutdown stops
 the exact inspected container ID before removing it, then removes the exact
 verified network ID and volume name. Mission, instance and Compose ownership
-labels are required before removal. No global prune or image deletion is used.
+labels are required before resource removal. After the owned containers are
+removed, cleanup removes the verified per-instance derived image tag. Verification
+checks its ID, tag, mission/instance/base-image labels and runtime user before any
+deletion. Cleanup reports the tag in `removed.image_tag` and checks
+`remaining.image_tag` is empty. It never
+prunes globally or removes shared base images.
 
-Normal cleanup verifies no remaining discovered instance resources. Shared image
-cache, scanner advisory cache and evidence files are retained and reported as
+Normal cleanup verifies no remaining discovered instance resources or owned
+derived image tag. Shared base-image/build caches, scanner advisory cache and
+evidence files are retained and reported as
 such. Temporary runtime sink and wheel-test environments are removed by their
 own context managers. A refused ownership check leaves resources for inspection.
 The cooperative single-operator model does not defend against a hostile process
@@ -179,10 +211,20 @@ persisted counts/revenue, conflicting-ID refusal and unchanged broker checkpoint
 Only recorded execution receipts establish those results.
 
 `scripts/scan.py` downloads a pinned, SHA-256-verified Trivy archive, scans the
-actual local image ID, and retains full package and vulnerability inventories.
+actual derived local image ID, and retains full package and vulnerability inventories.
+Its summary records `image`, `base_image`, `image_id` and `runtime_image_match` so
+the scanned image can be matched to the broker that actually ran.
 Missing scanner/database/package inventory is an unavailable result. Fixable
 HIGH/CRITICAL findings fail its gate; remaining findings require explicit review.
 No clean-image or complete native C++ vulnerability-coverage claim is made.
+
+The pre-remediation base-image scan from Linux run 47262083246 detected 486
+vulnerability/package occurrences across 203 unique advisories, including 71
+fixable HIGH occurrences. Although its broker/replay/cleanup checks passed, the
+security gate failed. The six explicit upgrades address the packages identified
+by that scan; they do not by themselves establish a clean image. The final
+derived-image build/runtime/scan/cleanup verification is pending at this authoring
+checkpoint and must be recorded separately before a full release PASS.
 
 The reserved dead-letter-topic/replay challenge remains unimplemented. Personal
 review, walkthrough and independent practice remain pending.

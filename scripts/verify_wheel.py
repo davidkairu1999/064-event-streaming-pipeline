@@ -39,6 +39,9 @@ def main():
             "requirements-dev.txt",
         ]:
             assert any(name.endswith("/" + required) for name in names), required
+        for optional in ("compose.yaml", "Dockerfile", ".dockerignore"):
+            if (ROOT / optional).is_file():
+                assert any(name.endswith("/" + optional) for name in names), optional
         for fixture in (ROOT / "fixtures").rglob("*"):
             if fixture.is_file():
                 assert any(name.endswith("/" + str(fixture.relative_to(ROOT))) for name in names)

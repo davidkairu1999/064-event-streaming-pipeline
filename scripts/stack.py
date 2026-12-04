@@ -12,13 +12,14 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-IMAGE = (
+BASE_IMAGE = (
     "docker.io/redpandadata/redpanda:v26.3.1@"
     "sha256:260532f70fd840bf2159106bd4ef900f199c1f5ca2a23cb362642320513b90f5"
 )
 MISSION_LABEL = "org.project100.mission"
 INSTANCE_LABEL = "org.project100.instance"
 COMPOSE_LABEL = "com.docker.compose.project"
+BASE_LABEL = "org.project100.base-image"
 
 
 class StackError(RuntimeError):
@@ -27,7 +28,7 @@ class StackError(RuntimeError):
 
 def _operation(arguments):
     categories = {"context", "container", "network", "volume", "image", "info", "pull", "compose"}
-    actions = {"inspect", "ls", "rm", "stop", "up", "config", "logs"}
+    actions = {"inspect", "ls", "rm", "stop", "up", "config", "logs", "build"}
     for index, argument in enumerate(arguments):
         if argument in categories:
             action = next((item for item in arguments[index + 1 :] if item in actions), "")
@@ -56,6 +57,10 @@ def instance(project: str) -> str:
     if not isinstance(project, str) or not re.fullmatch(r"p100-064-[a-z0-9-]{1,40}", project):
         raise StackError("P100_PROJECT must be a unique p100-064- lowercase instance")
     return project
+
+
+def image_name(project: str) -> str:
+    return instance(project) + "-broker:1.0.0"
 
 
 def owned_directory(relative: str) -> Path:
@@ -89,10 +94,13 @@ def _execute(arguments, *, timeout=20, env=None, allow_missing=False):
         ):
             return None
         digest = hashlib.sha256(process.stderr.encode()).hexdigest()
-        raise StackError(
+        failure = StackError(
             f"{_operation(arguments)} failed (exit {process.returncode}; "
             f"diagnostic SHA-256 {digest}); no unverified cleanup performed"
         )
+        if _operation(arguments) == "Docker image build":
+            failure.build_log_excerpt = _safe_logs(process.stdout + "\n" + process.stderr)
+        raise failure
     if _operation(arguments) == "Docker container logs":
         return (process.stdout + "\n" + process.stderr).strip()
     return process.stdout.strip()
@@ -108,6 +116,9 @@ def local_docker_host() -> str:
             "DOCKER_TLS_VERIFY",
             "DOCKER_CERT_PATH",
             "DOCKER_CONFIG",
+            "BUILDKIT_HOST",
+            "BUILDX_BUILDER",
+            "BUILDX_CONFIG",
         )
     ):
         raise StackError("clear ambient Docker overrides; use P100_DOCKER_CONTEXT explicitly")
@@ -148,7 +159,7 @@ class Docker:
         if config_file.read_text(encoding="utf-8").strip() != "{}":
             raise StackError("project Docker configuration must remain empty")
         self.prefix = ["docker", "--config", str(self.config), "--host", self.host]
-        self.env = {**os.environ, "P100_PROJECT": self.project}
+        self.env = {**os.environ, "P100_PROJECT": self.project, "DOCKER_BUILDKIT": "1"}
         self.command("info", "--format", "{{.ServerVersion}}")
 
     def command(self, *arguments, timeout=20, allow_missing=False):
@@ -217,6 +228,28 @@ class Docker:
                 resources[kind].append(record)
         return resources
 
+    def owned_image(self):
+        """Verify one exact local tag; never adopt a name collision or an upstream image."""
+        name = image_name(self.project)
+        record = self.inspect("image", name)
+        if record is None:
+            return None
+        labels = record.get("Config", {}).get("Labels", {})
+        expected = {
+            MISSION_LABEL: "064",
+            INSTANCE_LABEL: self.project,
+            BASE_LABEL: BASE_IMAGE,
+        }
+        if (
+            not isinstance(labels, dict)
+            or any(labels.get(k) != v for k, v in expected.items())
+            or record.get("Config", {}).get("User") != "101:101"
+            or name not in (record.get("RepoTags") or [])
+            or not re.fullmatch(r"sha256:[0-9a-f]{64}", record.get("Id", ""))
+        ):
+            raise StackError("derived image ownership or provenance mismatch; cleanup refused")
+        return record
+
 
 def _summary(docker, resources):
     containers = []
@@ -235,7 +268,8 @@ def _summary(docker, resources):
         "project": docker.project,
         "broker": "127.0.0.1:19064",
         "topic": docker.project + "-orders",
-        "image": IMAGE,
+        "image": image_name(docker.project),
+        "base_image": BASE_IMAGE,
         "containers": containers,
         "networks": [r["Name"] for r in resources["network"]],
         "volumes": [r["Name"] for r in resources["volume"]],
@@ -249,7 +283,9 @@ def status(project):
 
 def _remove(docker):
     resources = docker.inventory()
+    owned_image = docker.owned_image()
     removed = {kind: [] for kind in resources}
+    removed["image_tag"] = []
     for record in resources["container"]:
         identifier = record["Id"]
         if record.get("State", {}).get("Running"):
@@ -264,17 +300,31 @@ def _remove(docker):
     remaining = docker.inventory()
     if any(remaining.values()):
         raise StackError("owned resources remain after cleanup")
+    remaining["image_tag"] = []
+    if owned_image is not None:
+        current = docker.owned_image()
+        if current is None or current["Id"] != owned_image["Id"]:
+            raise StackError("derived image changed during cleanup")
+        name = image_name(docker.project)
+        # Remove only this exact tag, without --force; other tags and upstream layers stay.
+        docker.command("image", "rm", name)
+        if docker.inspect("image", name) is not None:
+            raise StackError("owned image tag remains after cleanup")
+        removed["image_tag"].append(name)
     return {
         "project": docker.project,
         "cleanup": "PASS",
         "removed": removed,
         "remaining": remaining,
-        "retained": ["shared image cache", "project scanner advisory cache and evidence"],
+        "retained": [
+            "upstream shared image and build cache",
+            "project scanner advisory cache and evidence",
+        ],
     }
 
 
 def stop(project):
-    """Remove exact verified resource IDs; never prune or remove images/shared caches."""
+    """Remove verified resources and derived tag; never prune upstream/shared caches."""
     return _remove(Docker(project))
 
 
@@ -296,6 +346,8 @@ def _startup_diagnostics(docker, failure):
     if path.is_symlink() or path.resolve() != path:
         raise StackError("redirected startup diagnostics")
     result = {"project": docker.project, "status": "FAIL", "error": str(failure), "containers": []}
+    if getattr(failure, "build_log_excerpt", None):
+        result["build_log_excerpt"] = failure.build_log_excerpt
     try:
         for record in docker.inventory()["container"]:
             state = record.get("State", {})
@@ -323,15 +375,33 @@ def start(project):
     for kind, suffix in (("container", "broker"), ("network", "network"), ("volume", "data")):
         if docker.inspect(kind, docker.project + "-" + suffix) is not None:
             raise StackError("target resource name already exists; refusing adoption")
+    if docker.inspect("image", image_name(docker.project)) is not None:
+        raise StackError("target image tag already exists; refusing adoption")
     with socket.socket() as probe:
         try:
             probe.bind(("127.0.0.1", 19064))
         except OSError as exc:
             raise StackError("loopback broker port is already occupied") from exc
     docker.compose("config", "--quiet")
-    docker.command("pull", IMAGE, timeout=180)
-    image_id = docker.inspect("image", IMAGE)["Id"]
     try:
+        docker.command("pull", BASE_IMAGE, timeout=180)
+        docker.command(
+            "image",
+            "build",
+            "--pull=false",
+            "--build-arg",
+            "P100_PROJECT=" + docker.project,
+            "--tag",
+            image_name(docker.project),
+            "--file",
+            str(ROOT / "Dockerfile"),
+            str(ROOT),
+            timeout=300,
+        )
+        derived = docker.owned_image()
+        if derived is None:
+            raise StackError("derived image missing after build")
+        image_id = derived["Id"]
         docker.compose(
             "up",
             "--detach",

@@ -1,7 +1,7 @@
 name: ${P100_PROJECT:?Select a unique p100-064- instance}
 services:
   broker:
-    image: docker.io/redpandadata/redpanda:v26.3.1@sha256:260532f70fd840bf2159106bd4ef900f199c1f5ca2a23cb362642320513b90f5
+    image: ${P100_PROJECT}-broker:1.0.0
     container_name: ${P100_PROJECT}-broker
     user: "101:101"
     command:

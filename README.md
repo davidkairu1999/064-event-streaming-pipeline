@@ -8,7 +8,7 @@ This project is intended for synthetic data and one local broker.
 The authoring Mac has no Docker runtime. Local demonstrations exercise the actual
 installed package and SQLite storage only. The GitHub Actions workflow separately
 starts the real broker on an isolated Linux runner, checks delivery/restart
-behavior, scans the pinned image, and cleans its owned resources. See
+behavior, builds and scans a derived broker image, and cleans its owned resources. See
 [verification](docs/verification.md) for actual results; the presence of a workflow
 or test harness is not evidence that its runtime checks have passed.
 
@@ -51,7 +51,11 @@ an occupied port or existing target resources. Each run needs a unique lowercase
 `p100-064-` instance name. The helper inspects `P100_DOCKER_CONTEXT` (default:
 `default`), accepts only a local Unix socket, and rejects ambient Docker endpoint
 or configuration overrides. Public image pulls use a project-owned empty Docker
-configuration, without the operator's credential helpers.
+configuration, without the operator's credential helpers. Startup builds an
+instance-specific broker image from the digest-pinned Redpanda base, applying six
+exact Debian security-package upgrades from signed official repository metadata.
+The derived image is tagged `${P100_PROJECT}-broker:1.0.0`; it is not published to
+a registry. See the architecture document for package versions and scan scope.
 
 Run this complete subshell to ensure the stack is cleaned after success or error:
 
@@ -81,8 +85,8 @@ Run this complete subshell to ensure the stack is cleaned after success or error
 The three fixture events total 750 cents. Re-publication uses the same event IDs:
 the second delivery adds receipts but must leave three unique events and 750 cents.
 The explicit local sink directory remains available for inspection. The exit trap
-removes only this instance's broker container, network and volume; it retains the
-shared image cache. A new broker instance needs its own new sink, topic and group.
+removes only this instance's broker container, network, volume and verified derived
+image tag; it retains the shared base-image and build caches. A new broker instance needs its own new sink, topic and group.
 
 For the complete crash-window/restart demonstration, use a **fresh** instance and
 run `scripts/verify_runtime.py` after `scripts/stack.py up`. The harness requires
@@ -177,7 +181,7 @@ verification creates a clean environment, confirms imports come from that
 environment, runs the storage demonstration and removes its temporary files.
 Mocked transport/lifecycle tests remain separate from actual broker integration.
 
-On Linux amd64, `scripts/scan.py` scans the already-pulled pinned image using
+On Linux amd64, `scripts/scan.py` scans the actual derived broker image ID using
 checksum-verified Trivy 0.77.0. It writes the complete inventory to
 `evidence/image-scan.json`, counts and inventory hash to
 `evidence/image-scan-summary.json`, and scanner state to `evidence/scan-status.json`.
@@ -188,9 +192,24 @@ dependency detection is limited by scanner inventory coverage.
 CI artifacts also contain `startup.json`, `runtime.json`, `runtime-demo.txt`,
 `cleanup.json`, test/coverage/audit results and package archives. Cleanup verifies
 zero remaining resources carrying this instance's ownership labels; no global
-pruning or shared-image deletion occurs. See [architecture](docs/architecture.md),
+pruning or shared-base-image deletion occurs. The per-instance derived image tag
+is removed only after its image identity and ownership have been verified. See [architecture](docs/architecture.md),
 [verification](docs/verification.md), [captured demonstration](docs/demo.txt),
 [project report](docs/project-report.md), and [learning guide](docs/learning-guide.md).
+
+## Security remediation verification status
+
+The earlier [Linux run 47262083246](https://github.com/davidkairu1999/064-event-streaming-pipeline/actions/runs/47262083246)
+verified real broker publication, payload order, restart/replay, conflict checkpoint
+preservation and owned-resource cleanup using the unmodified pinned base image.
+Its image scan found 486 vulnerability/package occurrences, including 71 fixable
+HIGH occurrences, so that run did **not** satisfy the release security gate.
+
+The derived image adds exact official Debian security updates for the six affected
+packages. The final derived-image build, runtime replay, vulnerability scan and
+cleanup gates are pending at this documentation checkpoint. Earlier base-image
+runtime results are not evidence that the derived image has passed those gates.
+See `docs/verification.md` and release artifacts for the final recorded outcome.
 
 ## Deliberate limits and pending learning
 
