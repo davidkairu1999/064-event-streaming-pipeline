@@ -1,0 +1,261 @@
+{
+  "artifact_sha256": {
+    "cleanup.json": "1087c0f145575737abf6de0f0553c3d2cd23d271cc26641822db283fb4fcd11d",
+    "coverage.json": "1d4cf3b030c427d5c617d3a7e7e214c5fa0c3e2edac638db56c112f3fcd56586",
+    "image-scan-summary.json": "a70592e044374ad7e748750a80686da809d0baa6198c2bf0c1e135fffa07bc3f",
+    "image-scan.json": "a7609ae164dfa49fd03b14c2597191f35cf6f96b51dcba2ff00c1f0c45d491a7",
+    "installed-wheel.json": "609f18a026426249a671d95f0a4851ba7a5812ad72f773f5ac5bf919176bb226",
+    "runtime-demo.txt": "9eb3e418718a7c8e752d37295ea6b181056d17fe160527ae3576e59baa757583",
+    "runtime.json": "52ceaca537d1f2599409272569891ad09c31407fbd774632a90db72777176cfb",
+    "startup.json": "f4b31f91ad1430e0bc35b11b7fa0b6b78cd7a874df96f54e232f08a68f398519",
+    "tests.xml": "c8e340312f9e4c5d07127979c97b38f342c1fa8b36082b63d4cff00b26b8e193",
+    "tooling-audit.json": "28fc60b39e63db892802ef3458f5c7515650b9e43077235a49ead5353f1610c1"
+  },
+  "cleanup": {
+    "cleanup": "PASS",
+    "project": "p100-064-ci-47264373752-1",
+    "remaining": {
+      "container": [],
+      "image_tag": [],
+      "network": [],
+      "volume": []
+    },
+    "removed": {
+      "container": [
+        "86b8ef25645bd26e93ffacd23728a0549c9f8ef5ee4ce22b9ad01deb5bbd99c7"
+      ],
+      "image_tag": [
+        "p100-064-ci-47264373752-1-broker:1.0.0"
+      ],
+      "network": [
+        "7f8f48c73cb20dc2802c9c071401715a21eac53f62981dab249895290f5b898c"
+      ],
+      "volume": [
+        "p100-064-ci-47264373752-1-data"
+      ]
+    },
+    "retained": [
+      "upstream shared image and build cache",
+      "project scanner advisory cache and evidence"
+    ]
+  },
+  "date_timezone": "America/New_York",
+  "runtime": {
+    "bootstrap": "127.0.0.1:19064",
+    "broker_offsets_after_restart": {
+      "0": 4,
+      "1": 4
+    },
+    "broker_offsets_before_restart": {
+      "0": -1001,
+      "1": -1001
+    },
+    "conflict_no_checkpoint_advance": true,
+    "confluent_kafka": "2.16.2",
+    "duplicate_and_invalid_publication": [
+      {
+        "offset": 3,
+        "partition": 0
+      },
+      {
+        "offset": 3,
+        "partition": 1
+      }
+    ],
+    "durable_before_commit_failure": {
+      "event_id": "event-p0-0",
+      "next_offset": 1,
+      "offset": 0,
+      "partition": 0,
+      "replayed": false,
+      "status": "accepted",
+      "topic": "p100-064-ci-47264373752-1-orders"
+    },
+    "duration_seconds": 2.325,
+    "group": "p100-064-ci-47264373752-1-consumer",
+    "librdkafka": "2.16.0",
+    "owned_sink_cleanup": true,
+    "partition_local_event_order": {
+      "0": [
+        "event-p0-0",
+        "event-p0-1",
+        "event-p0-2",
+        "event-p0-0"
+      ],
+      "1": [
+        "event-p1-0",
+        "event-p1-1",
+        "event-p1-2",
+        null
+      ]
+    },
+    "partition_local_order": {
+      "0": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "1": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    "persisted_sink": {
+      "events": 6,
+      "positions": [
+        {
+          "next_offset": 4,
+          "partition": 0,
+          "topic": "p100-064-ci-47264373752-1-orders"
+        },
+        {
+          "next_offset": 4,
+          "partition": 1,
+          "topic": "p100-064-ci-47264373752-1-orders"
+        }
+      ],
+      "receipts": 8,
+      "rejections": 1,
+      "revenue_cents": 1200
+    },
+    "platform": "Linux",
+    "published": [
+      {
+        "offset": 0,
+        "partition": 0
+      },
+      {
+        "offset": 1,
+        "partition": 0
+      },
+      {
+        "offset": 2,
+        "partition": 0
+      },
+      {
+        "offset": 0,
+        "partition": 1
+      },
+      {
+        "offset": 1,
+        "partition": 1
+      },
+      {
+        "offset": 2,
+        "partition": 1
+      }
+    ],
+    "python": "3.12.16",
+    "restart_deliveries": [
+      {
+        "event_id": "event-p0-0",
+        "next_offset": 1,
+        "offset": 0,
+        "partition": 0,
+        "replayed": true,
+        "status": "accepted",
+        "topic": "p100-064-ci-47264373752-1-orders"
+      },
+      {
+        "event_id": "event-p0-1",
+        "next_offset": 2,
+        "offset": 1,
+        "partition": 0,
+        "replayed": false,
+        "status": "accepted",
+        "topic": "p100-064-ci-47264373752-1-orders"
+      },
+      {
+        "event_id": "event-p0-2",
+        "next_offset": 3,
+        "offset": 2,
+        "partition": 0,
+        "replayed": false,
+        "status": "accepted",
+        "topic": "p100-064-ci-47264373752-1-orders"
+      },
+      {
+        "event_id": "event-p0-0",
+        "next_offset": 4,
+        "offset": 3,
+        "partition": 0,
+        "replayed": false,
+        "status": "duplicate",
+        "topic": "p100-064-ci-47264373752-1-orders"
+      },
+      {
+        "event_id": "event-p1-0",
+        "next_offset": 1,
+        "offset": 0,
+        "partition": 1,
+        "replayed": false,
+        "status": "accepted",
+        "topic": "p100-064-ci-47264373752-1-orders"
+      },
+      {
+        "event_id": "event-p1-1",
+        "next_offset": 2,
+        "offset": 1,
+        "partition": 1,
+        "replayed": false,
+        "status": "accepted",
+        "topic": "p100-064-ci-47264373752-1-orders"
+      },
+      {
+        "event_id": "event-p1-2",
+        "next_offset": 3,
+        "offset": 2,
+        "partition": 1,
+        "replayed": false,
+        "status": "accepted",
+        "topic": "p100-064-ci-47264373752-1-orders"
+      },
+      {
+        "event_id": null,
+        "next_offset": 4,
+        "offset": 3,
+        "partition": 1,
+        "replayed": false,
+        "status": "rejected",
+        "topic": "p100-064-ci-47264373752-1-orders"
+      }
+    ],
+    "status": "PASS",
+    "topic": "p100-064-ci-47264373752-1-orders",
+    "topic_definition": {
+      "max_message_bytes": 65536,
+      "partitions": 2,
+      "replication_factor": 1,
+      "topic": "p100-064-ci-47264373752-1-orders"
+    }
+  },
+  "scan": {
+    "base_image": "docker.io/redpandadata/redpanda:v26.3.1@sha256:260532f70fd840bf2159106bd4ef900f199c1f5ca2a23cb362642320513b90f5",
+    "count_method": "Each vulnerability/package occurrence; unique advisory IDs separately.",
+    "detected_package_occurrences": 116,
+    "finding_count": 364,
+    "findings_by_severity": {
+      "HIGH": 57,
+      "LOW": 178,
+      "MEDIUM": 117,
+      "UNKNOWN": 12
+    },
+    "fixable_by_severity": {},
+    "fixable_serious_count": 0,
+    "gate": "NO_FIXABLE_SERIOUS_FINDINGS",
+    "image": "p100-064-ci-47264373752-1-broker:1.0.0",
+    "image_id": "sha256:f177e6e64b2d9ee8499d7744b30128853c712481b91e17e555d6ff6b8956904c",
+    "inventory_sha256": "a7609ae164dfa49fd03b14c2597191f35cf6f96b51dcba2ff00c1f0c45d491a7",
+    "limitations": "Unfixed findings remain reported and require review; no clean-image claim is inferred.",
+    "runtime_image_match": true,
+    "scope": "Detected OS and language packages in the actual derived Linux broker image; not a guarantee of complete native C++ dependency coverage.",
+    "status": "scanned",
+    "unique_advisory_count": 168
+  },
+  "source_sha": "3e6e84bcf7016d0ffe41868152e43fbbb565888c",
+  "verification_date": "2026-12-03",
+  "workflow_url": "https://github.com/davidkairu1999/064-event-streaming-pipeline/actions/runs/47264373752"
+}

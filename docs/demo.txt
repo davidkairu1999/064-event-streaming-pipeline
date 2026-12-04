@@ -62,3 +62,40 @@ $ streamlab status (separate-process persistence)
 VERIFIED locally: storage transactions, receipt replay, event deduplication, quarantine,
 conflict refusal, persisted 125 cents, unchanged source hashes/mtimes and owned temporary cleanup.
 Broker delivery, offset commits and consumer restart are not claimed by this local demonstration.
+
+Actual Linux broker proof — separate execution from the local storage demonstration
+Source commit: 3e6e84bcf7016d0ffe41868152e43fbbb565888c
+Workflow: https://github.com/davidkairu1999/064-event-streaming-pipeline/actions/runs/47264373752
+The following transcript is copied verbatim from this run's runtime-demo.txt artifact.
+
+Project 064 actual Linux broker integration
+Platform: Linux
+confluent-kafka: 2.16.2; librdkafka: 2.16.0
+topic_definition: {"max_message_bytes": 65536, "partitions": 2, "replication_factor": 1, "topic": "p100-064-ci-47264373752-1-orders"}
+published: [{"offset": 0, "partition": 0}, {"offset": 1, "partition": 0}, {"offset": 2, "partition": 0}, {"offset": 0, "partition": 1}, {"offset": 1, "partition": 1}, {"offset": 2, "partition": 1}]
+duplicate_and_invalid_publication: [{"offset": 3, "partition": 0}, {"offset": 3, "partition": 1}]
+durable_before_commit_failure: {"event_id": "event-p0-0", "next_offset": 1, "offset": 0, "partition": 0, "replayed": false, "status": "accepted", "topic": "p100-064-ci-47264373752-1-orders"}
+broker_offsets_before_restart: {"0": -1001, "1": -1001}
+restart_deliveries: [{"event_id": "event-p0-0", "next_offset": 1, "offset": 0, "partition": 0, "replayed": true, "status": "accepted", "topic": "p100-064-ci-47264373752-1-orders"}, {"event_id": "event-p0-1", "next_offset": 2, "offset": 1, "partition": 0, "replayed": false, "status": "accepted", "topic": "p100-064-ci-47264373752-1-orders"}, {"event_id": "event-p0-2", "next_offset": 3, "offset": 2, "partition": 0, "replayed": false, "status": "accepted", "topic": "p100-064-ci-47264373752-1-orders"}, {"event_id": "event-p0-0", "next_offset": 4, "offset": 3, "partition": 0, "replayed": false, "status": "duplicate", "topic": "p100-064-ci-47264373752-1-orders"}, {"event_id": "event-p1-0", "next_offset": 1, "offset": 0, "partition": 1, "replayed": false, "status": "accepted", "topic": "p100-064-ci-47264373752-1-orders"}, {"event_id": "event-p1-1", "next_offset": 2, "offset": 1, "partition": 1, "replayed": false, "status": "accepted", "topic": "p100-064-ci-47264373752-1-orders"}, {"event_id": "event-p1-2", "next_offset": 3, "offset": 2, "partition": 1, "replayed": false, "status": "accepted", "topic": "p100-064-ci-47264373752-1-orders"}, {"event_id": null, "next_offset": 4, "offset": 3, "partition": 1, "replayed": false, "status": "rejected", "topic": "p100-064-ci-47264373752-1-orders"}]
+partition_local_order: {"0": [0, 1, 2, 3], "1": [0, 1, 2, 3]}
+partition_local_event_order: {"0": ["event-p0-0", "event-p0-1", "event-p0-2", "event-p0-0"], "1": ["event-p1-0", "event-p1-1", "event-p1-2", null]}
+persisted_sink: {"events": 6, "positions": [{"next_offset": 4, "partition": 0, "topic": "p100-064-ci-47264373752-1-orders"}, {"next_offset": 4, "partition": 1, "topic": "p100-064-ci-47264373752-1-orders"}], "receipts": 8, "rejections": 1, "revenue_cents": 1200}
+broker_offsets_after_restart: {"0": 4, "1": 4}
+conflict_no_checkpoint_advance: true
+owned_sink_cleanup: true
+duration_seconds: 2.325
+VERIFIED: real broker publication, two-partition order, durable-before-commit failure,
+same-group restart/replay, deduplication, bounded quarantine and conflict checkpoint preservation.
+Broker/container/network/volume cleanup is verified separately by the CI always-run stack cleanup.
+
+Actual scan and cleanup context from the same run's JSON artifacts
+Derived image: p100-064-ci-47264373752-1-broker:1.0.0
+Image ID: sha256:f177e6e64b2d9ee8499d7744b30128853c712481b91e17e555d6ff6b8956904c
+Scanned image matched the runtime image: true
+Scan gate: no fixable HIGH/CRITICAL findings; no listed fixed versions at any severity.
+Remaining vulnerability/package occurrences: 364 (57 HIGH, 117 MEDIUM, 178 LOW, 12 UNKNOWN).
+Unique advisory IDs: 168. This is not a clean image or complete native-code security assessment.
+Inventory SHA-256: a7609ae164dfa49fd03b14c2597191f35cf6f96b51dcba2ff00c1f0c45d491a7
+Owned cleanup: PASS; remaining container, network, volume and derived-image-tag lists were empty.
+Shared base-image/build caches and scanner advisory cache/evidence were retained.
+Full compact source proof and artifact hashes: docs/runtime-evidence.json.

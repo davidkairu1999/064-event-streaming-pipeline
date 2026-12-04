@@ -224,18 +224,23 @@ Missing scanner/database/package inventory is an unavailable result. Fixable
 HIGH/CRITICAL findings fail its gate; remaining findings require explicit review.
 No clean-image or complete native C++ vulnerability-coverage claim is made.
 
-The pre-remediation base-image scan from Linux run 47262083246 detected 486
-vulnerability/package occurrences across 203 unique advisories, including 71
-fixable HIGH occurrences; its runtime passed but security gate failed. The first
-derived-image run 47263478638, with six exact upgrades, passed runtime, cleanup
-and the fixable HIGH/CRITICAL scan gate. It retained 395 findings: 57 HIGH,
-144 MEDIUM, 182 LOW and 12 UNKNOWN across 184 advisory IDs. That scan is evidence
-for the six-package image only and does not establish a clean image.
+The final eleven-package image was built and exercised in Linux run
+[47264373752](https://github.com/davidkairu1999/064-event-streaming-pipeline/actions/runs/47264373752)
+from source `3e6e84bcf7016d0ffe41868152e43fbbb565888c`.
+Its runtime and scan image IDs matched:
+`sha256:f177e6e64b2d9ee8499d7744b30128853c712481b91e17e555d6ff6b8956904c`.
+The scan recorded 364 vulnerability/package occurrences: 57 HIGH, 117 MEDIUM,
+178 LOW and 12 UNKNOWN across 168 advisory IDs, with no listed fixed versions.
+The configured fixable HIGH/CRITICAL gate passed; no clean-image claim follows.
+See [security review](security-review.md) for the residual scope and
+[runtime proof](runtime-evidence.json) for actual evidence and artifact hashes.
 
-The latest recipe adds five available lower-severity fixes, bringing the exact
-allowlist to eleven packages. Its final build/runtime/scan/cleanup verification
-remains pending at this authoring checkpoint; the final release must record the
-new image ID, runtime evidence and scan inventory before claiming its outcome.
+That run verified publication, per-partition payload order, durable-before-commit
+failure, restart/replay, deduplication and conflict checkpoint preservation.
+Cleanup reported no remaining owned container, network, volume or derived image
+tag. Earlier scans of the unmodified base (486 occurrences, 71 fixable HIGH) and
+first six-upgrade image (395 occurrences) are historical and do not establish the
+final image's inventory.
 
 The reserved dead-letter-topic/replay challenge remains unimplemented. Personal
 review, walkthrough and independent practice remain pending.

@@ -199,26 +199,35 @@ is removed only after its image identity and ownership have been verified. See [
 [verification](docs/verification.md), [captured demonstration](docs/demo.txt),
 [project report](docs/project-report.md), and [learning guide](docs/learning-guide.md).
 
-## Security remediation verification status
+## Verified Linux runtime and image scan
 
-The earlier [Linux run 47262083246](https://github.com/davidkairu1999/064-event-streaming-pipeline/actions/runs/47262083246)
-verified real broker publication, payload order, restart/replay, conflict checkpoint
-preservation and owned-resource cleanup using the unmodified pinned base image.
-Its image scan found 486 vulnerability/package occurrences, including 71 fixable
-HIGH occurrences, so that run did **not** satisfy the release security gate.
+[Linux run 47264373752](https://github.com/davidkairu1999/064-event-streaming-pipeline/actions/runs/47264373752)
+successfully verified source commit `3e6e84bcf7016d0ffe41868152e43fbbb565888c`
+with the final eleven-package derived image. The actual broker run persisted six
+unique events, eight receipts and one rejection totaling 1200 cents. It verified
+payload order in both partitions, failure after the durable write but before
+commit, same-group restart/replay, duplicate prevention and unchanged broker
+checkpoints after a conflicting event. Both committed next offsets reached 4.
 
-The first derived-image [Linux run 47263478638](https://github.com/davidkairu1999/064-event-streaming-pipeline/actions/runs/47263478638)
-passed actual runtime, cleanup and the fixable HIGH/CRITICAL scan gate after six
-exact upgrades. Its scan still reported 395 occurrences: 57 HIGH, 144 MEDIUM,
-182 LOW and 12 UNKNOWN across 184 advisory IDs. Those results describe that
-six-package image, not a clean image or the latest build.
+The scanner examined the same image ID that ran. It found **364**
+vulnerability/package occurrences: **57 HIGH, 117 MEDIUM, 178 LOW and 12 UNKNOWN**,
+across **168** advisory IDs. No listed fixed versions remained, so the configured
+fixable HIGH/CRITICAL gate passed. The image still has known findings; it is not
+clean. Review [remaining security findings](docs/security-review.md) and the
+[compact runtime, scan and cleanup proof](docs/runtime-evidence.json).
 
-The final derived recipe additionally upgrades `libc-bin`, `libc6`,
-`libnghttp2-14`, `login.defs` and `passwd` to exact available fixed versions.
-Build, runtime replay, scan and cleanup for the eleven-package recipe remain
-pending at this documentation checkpoint. Earlier image results do not establish
-the final image's findings. See `docs/verification.md` and release artifacts for
-the final recorded outcome.
+Cleanup verified empty lists for this instance's container, network, volume and
+derived image tag. Shared base-image/build/advisory caches and evidence were
+retained. The [combined demonstration](docs/demo.txt) clearly separates the local
+Darwin storage-only transcript from actual Linux broker output and cites its
+immutable source SHA and workflow.
+
+Earlier runs are historical evidence only: the original base image's scan failed
+with 71 fixable HIGH occurrences; the first six-upgrade image passed the configured
+gate while retaining 395 findings. Those inventories do not describe the final
+eleven-upgrade image. The final source publication may add documentation while
+retaining this explicitly identified runtime proof; matching release CI is
+recorded by the publication checkpoint.
 
 ## Deliberate limits and pending learning
 

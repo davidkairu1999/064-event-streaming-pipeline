@@ -31,10 +31,10 @@
     "Single local SQLite sink and single development broker; dev-container fsync bypass prevents production durability claims.",
     "New owned topics begin at offset zero; missing contiguous history fails closed. Receipt/event caps require a new isolated lab run when reached.",
     "The reserved dead-letter topic is unimplemented; invalid payloads are retained only as hashes and reason codes.",
-    "The six-package derived-image run passed runtime and the fixable HIGH/CRITICAL gate while retaining 395 findings (57 HIGH); final eleven-package image build/runtime/scan/cleanup evidence is pending at this authoring checkpoint."
+    "The actual final derived-image scan retained 364 vulnerability/package occurrences (57 HIGH, 117 MEDIUM, 178 LOW, 12 UNKNOWN), 168 advisory IDs; none had a listed fixed version. The configured gate passed, but the image is not clean and native dependency inventory coverage is incomplete."
   ],
   "challenge": "Add a bounded dead-letter topic with explicit synthetic replay and idempotency verification. Reserved; unimplemented.",
-  "resume_draft": "Built a Kafka-compatible streaming laboratory with stable partition keys, transactional SQLite receipts, event deduplication, explicit post-processing offset commits and a real-broker restart/replay verification harness.",
+  "resume_draft": "Built and verified a Kafka-compatible streaming laboratory with two-partition payload ordering, transactional SQLite deduplication, post-processing offset commits, crash-window restart/replay checks and scoped container/image cleanup.",
   "learningOutcomes": [
     "Pending personal review: Kafka partition ordering, consumer groups and at-least-once delivery.",
     "Pending personal walkthrough: trace SQLite transactions, post-processing offset commits and restart replay.",

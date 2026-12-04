@@ -2,27 +2,86 @@
 
 ## Evidence scopes
 
-The local Python suite exercises real SQLite persistence, transactions, canonical event validation, replay, deduplication, hash-only rejection storage and CLI subprocesses. Its transport boundary tests use explicitly mocked Kafka clients to verify configuration, retry bounds, durable-write-before-commit ordering, synchronous offset + 1 commits, injected failure and client closure. Those mocked checks do **not** establish that a broker started or delivered a message. Stack unit checks likewise do not replace actual Docker runtime checks.
+The authoring Mac has no Docker runtime. Local tests use real SQLite and CLI
+subprocesses, while transport/lifecycle boundary tests explicitly mock Kafka and
+Docker clients. The native client construction test creates and closes an actual
+confluent-kafka Consumer with compatible message/fetch/receive limits but does not
+subscribe or poll. None of these local checks establish broker delivery.
 
-The authoring computer has no usable local Docker runtime. `scripts/demo.py` is intentionally a storage-only demonstration and labels that limitation. Genuine Kafka-compatible runtime evidence comes from the isolated Linux workflow running the pinned owned Compose broker and `scripts/verify_runtime.py`. At this authoring checkpoint, that Linux runtime verification is pending; the publication process must record its actual result before a full release PASS is claimed.
+Actual broker evidence was captured on Linux in [run 47264373752](https://github.com/davidkairu1999/064-event-streaming-pipeline/actions/runs/47264373752)
+for immutable source `3e6e84bcf7016d0ffe41868152e43fbbb565888c`.
+The run built the final derived broker with eleven exact Debian package updates
+and passed startup isolation checks, actual streaming/restart verification,
+configured image scan gate and owned-resource cleanup. The released documentation
+can refer to this proof without changing which source/image was actually tested.
 
-## Actual authoring test run
+## Actual Linux quality and packaging
 
-A local Python 3.12.2 run completed **131 tests passed** in **1.82 seconds**. Coverage for `streamlab` measured **376/381 statements (98.69%)** and **149/154 branches (96.75%)**, or **98.13% combined**. Ruff lint and formatting passed for the test files. These are observed authoring results, not a prediction of final Linux CI results; final release quality/audit/packaging measurements are recorded separately by the release process.
+Python 3.12.16 ran **154 tests**, with zero failures, errors or skips, in 1.820
+seconds. Statement coverage was **379/384 (98.70%)**; branch coverage was
+**149/154 (96.75%)**; combined coverage was **98.14%**. Ruff lint/format and dependency
+consistency passed. The locked Python dependency audit covered 40 distributions
+and reported zero known findings at audit time. This does not assess all native
+library or broker-image vulnerabilities.
 
-The suite covers strict schemas, malformed JSON/nonfinite values, invalid UTC dates/offsets, exact integer cents, stable partitioning, contiguous partition histories, same-offset replay, conflicting receipt/event IDs, persisted restart, transaction rollback, invalid-record and delivery-envelope caps, metadata ownership, source/database alias protection, source preservation, configuration bounds and CLI error codes. Mocked transport tests cover bounded producer failures, consumer polling errors, commit retries, deadline behavior, durable-before-commit failure and rejected-topic settings.
+Both source and wheel distributions built. The source archive contents were
+checked, and a clean environment imported the installed package, ran its actual
+storage demonstration and was removed afterward. These observations come from
+the run's tests, coverage, audit, build and installed-wheel artifacts, whose
+hashes are recorded in [runtime-evidence.json](runtime-evidence.json).
 
-## Actual broker integration contract
+## Actual broker and recovery results
 
-The Linux harness must assert actual publication and consumption across exactly two partitions, stable partition-local offsets, one failure after SQLite durability but before broker commit, same-group close/restart replay, duplicate prevention, bounded invalid-event quarantine and unchanged checkpoints after a conflicting event ID. It records results in `evidence/runtime.json` and the actual transcript in `evidence/runtime-demo.txt`. The expected synthetic result is six unique business events, eight durable receipts, one rejection and 1200 cents; these values are assertions to verify, not substitutes for a successful run.
+The actual Redpanda broker published six valid events across two partitions, then
+one duplicate and one malformed delivery. A forced failure occurred after the
+first SQLite commit and before broker offset commit. The group had no committed
+offsets at that point. After close/restart, exactly one stored receipt replayed;
+expected payload sequences and offsets 0,1,2,3 were observed within both partitions.
 
-The runtime harness has a 230-second overall alarm and bounded client operations. It removes only its uniquely created temporary sink. Broker/container/network/volume cleanup is a separate always-run owned-stack step, recorded by the stack helper. Successful processing does not by itself prove infrastructure cleanup; inspect that evidence too.
+The sink contained six unique events, eight receipts, one hash-only rejection and
+1200 cents. Both committed next offsets reached 4. A subsequent conflicting event
+ID failed without advancing either broker checkpoint or changing persisted sink
+state. Runtime assertions and sink cleanup passed. The harness took 2.325 seconds;
+this is one verification duration, not a performance benchmark.
+
+The combined [demo.txt](demo.txt) preserves the original Darwin storage-only
+transcript and the actual Linux `runtime-demo.txt` separately, with the immutable
+source SHA and workflow URL. The local transcript is also retained verbatim in
+[local-storage-demo.txt](local-storage-demo.txt).
+
+## Actual image scan and cleanup
+
+Trivy 0.77.0 scanned the actual runtime image ID:
+
+```text
+sha256:f177e6e64b2d9ee8499d7744b30128853c712481b91e17e555d6ff6b8956904c
+```
+
+The inventory detected 116 package occurrences and 364 vulnerability/package
+occurrences: **57 HIGH, 117 MEDIUM, 178 LOW, 12 UNKNOWN**, across **168** advisory
+IDs. No listed fixed versions remained at any severity, and the configured
+fixable HIGH/CRITICAL gate passed. This is **not a clean image**. Review the
+[residual security assessment](security-review.md); scanner inventory does not
+establish complete native C++ dependency coverage. Earlier base/derived-image
+scan attempts have different inventories and are not final results.
+
+Cleanup reported PASS with empty remaining-container, network, volume and derived
+image-tag lists. The uniquely owned runtime sink and installed-wheel temporary
+environment were also removed. Shared base-image/build caches, scanner advisory
+cache and evidence were intentionally retained. Actual startup, runtime, scan and
+cleanup outputs and source artifact hashes are in `runtime-evidence.json`.
 
 ## Reproduce and assess
 
-Use the exact installation, pytest, Ruff, dependency-audit, build and clean-wheel commands in README. Use a unique `P100_PROJECT` when running the owned stack. The release workflow records source/wheel builds, installed-package execution, dependency consistency, Python vulnerability audit and applicable broker-image scans. Review scan results and unresolved findings directly; a successful test run or dependency audit is not a clean-image claim.
+Use README's exact quality and runtime commands with a fresh `P100_PROJECT`.
+Consumer timeouts are cooperative poll budgets; runtime verification additionally
+has a 230-second alarm and external 240-second subprocess deadline. The separate
+always-run cleanup step inspects ownership before deleting resources.
 
-No cloud account, private records or public service is needed. Runtime observations establish this small single-broker laboratory only. There is no distributed exactly-once, production durability, throughput or scalability certification. Personal learning remains pending, and the dead-letter-topic challenge remains unimplemented.
+No private records, cloud account or public endpoint is used. The small synthetic
+single-broker experiment does not establish production durability, distributed
+exactly-once delivery, availability, throughput or scalability. Personal learning
+and the dead-letter-topic challenge remain pending.
 
 ## Recorded authoring verification — 2026-12-03 (America/New_York)
 
