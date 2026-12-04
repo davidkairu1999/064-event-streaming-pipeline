@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -22,6 +23,33 @@ COMPOSE_LABEL = "com.docker.compose.project"
 
 class StackError(RuntimeError):
     """Controlled runtime or ownership failure; raw Docker diagnostics stay private."""
+
+
+def _operation(arguments):
+    categories = {"context", "container", "network", "volume", "image", "info", "pull", "compose"}
+    actions = {"inspect", "ls", "rm", "stop", "up", "config", "logs"}
+    for index, argument in enumerate(arguments):
+        if argument in categories:
+            action = next((item for item in arguments[index + 1 :] if item in actions), "")
+            return " ".join(("Docker", argument, action)).strip()
+    return "Docker command"
+
+
+def _missing_resource(arguments, stderr):
+    """Recognize only absence of the exact inspected resource, never daemon errors."""
+    if len(arguments) < 3 or arguments[-2] != "inspect":
+        return False
+    kind, identifier = arguments[-3], arguments[-1]
+    if kind not in {"container", "network", "volume", "image"}:
+        return False
+    name = re.escape(identifier.lower())
+    diagnostics = stderr.lower().strip()
+    patterns = [rf"no such {kind}:?\s+{name}(?:\s|$)"]
+    if kind == "network":
+        patterns.append(rf"network\s+{name}\s+not found(?:\s|$)")
+    if kind == "volume":
+        patterns.append(rf"get\s+{name}:\s+no such volume(?:\s|$)")
+    return any(re.search(pattern, diagnostics) for pattern in patterns)
 
 
 def instance(project: str) -> str:
@@ -54,9 +82,19 @@ def _execute(arguments, *, timeout=20, env=None, allow_missing=False):
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise StackError("Docker command unavailable or deadline exceeded") from exc
     if process.returncode:
-        if allow_missing and process.returncode == 1 and "no such" in process.stderr.lower():
+        if (
+            allow_missing
+            and process.returncode == 1
+            and _missing_resource(arguments, process.stderr)
+        ):
             return None
-        raise StackError("Docker command failed; no unverified cleanup performed")
+        digest = hashlib.sha256(process.stderr.encode()).hexdigest()
+        raise StackError(
+            f"{_operation(arguments)} failed (exit {process.returncode}; "
+            f"diagnostic SHA-256 {digest}); no unverified cleanup performed"
+        )
+    if _operation(arguments) == "Docker container logs":
+        return (process.stdout + "\n" + process.stderr).strip()
     return process.stdout.strip()
 
 
@@ -240,6 +278,44 @@ def stop(project):
     return _remove(Docker(project))
 
 
+def _safe_logs(text):
+    lines = []
+    for line in text.splitlines()[-60:]:
+        if re.search(r"(?i)(password|token|secret|authorization|credential|api[_-]?key)", line):
+            lines.append("[sensitive diagnostic line redacted]")
+        else:
+            line = re.sub(r"(https?://)[^/\s@]+@", r"\1[redacted]@", line)
+            lines.append("".join(c for c in line if ord(c) >= 32 or c == "\t"))
+    return "\n".join(lines)[-16000:]
+
+
+def _startup_diagnostics(docker, failure):
+    """Capture bounded logs only from already verified project-owned containers."""
+    evidence = owned_directory("evidence")
+    path = evidence / "startup-failure.json"
+    if path.is_symlink() or path.resolve() != path:
+        raise StackError("redirected startup diagnostics")
+    result = {"project": docker.project, "status": "FAIL", "error": str(failure), "containers": []}
+    try:
+        for record in docker.inventory()["container"]:
+            state = record.get("State", {})
+            entry = {
+                "id": record["Id"],
+                "state": state.get("Status"),
+                "exit_code": state.get("ExitCode"),
+                "health": state.get("Health", {}).get("Status"),
+            }
+            # No host secrets are passed or mounted into this broker; still redact
+            # sensitive-looking lines and URI user information before storing logs.
+            entry["log_excerpt"] = _safe_logs(
+                docker.command("container", "logs", "--tail", "60", record["Id"], timeout=10)
+            )
+            result["containers"].append(entry)
+    except StackError as exc:
+        result["diagnostics_error"] = str(exc)
+    path.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
 def start(project):
     docker = Docker(project)
     if any(docker.inventory().values()):
@@ -293,8 +369,11 @@ def start(project):
         ):
             raise StackError("runtime resource bounds or isolation checks failed")
         return _summary(docker, resources) | {"startup": "PASS", "isolation_verified": True}
-    except BaseException:
-        _remove(docker)
+    except BaseException as failure:
+        try:
+            _startup_diagnostics(docker, failure)
+        finally:
+            _remove(docker)
         raise
 
 

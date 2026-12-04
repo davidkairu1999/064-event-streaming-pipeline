@@ -24,7 +24,7 @@
     }
   },
   "tests": {
-    "tests": 131,
+    "tests": 138,
     "failures": 0,
     "errors": 0,
     "skipped": 0
@@ -53,8 +53,8 @@
     "status": "PASS",
     "python": "3.12.2",
     "platform": "macOS-26.7.4-arm64-arm-64bit",
-    "wheel_sha256": "b0778f682e9d080697f46ddd69da6657133416a6a7ecbd89466527288e530567",
-    "source_archive_sha256": "a0666cbc5ef9fa51726922577f72fd4cc45c826b2eac55984af8f174a5b7bfc6",
+    "wheel_sha256": "115c7edff4ce2d25d1bbf8e0b5588988ac948862cb724397c753867f670defb8",
+    "source_archive_sha256": "d256ce274894cfb039a4f18905cb3102c4408ea2c7f4a67907dd21cd17598346",
     "source_archive_contents_verified": true,
     "imported_from_installed_environment": true,
     "demo_passed": true,

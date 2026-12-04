@@ -118,3 +118,64 @@ def test_docker_diagnostics_are_not_exposed(monkeypatch):
     with pytest.raises(stack.StackError) as error:
         stack._execute(["docker"])
     assert "private diagnostic" not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "kind,diagnostic",
+    [
+        ("container", "Error: No such container: p100-064-test-broker"),
+        ("network", "Error response from daemon: network p100-064-test-network not found"),
+        ("volume", "Error response from daemon: get p100-064-test-data: no such volume"),
+    ],
+)
+def test_exact_missing_resource_inspection_is_expected(monkeypatch, kind, diagnostic):
+    names = {"container": "broker", "network": "network", "volume": "data"}
+    monkeypatch.setattr(
+        stack.subprocess,
+        "run",
+        lambda *a, **kw: SimpleNamespace(
+            returncode=1,
+            stdout="[]",
+            stderr=diagnostic,
+        ),
+    )
+    assert (
+        stack._execute(
+            ["docker", kind, "inspect", "p100-064-test-" + names[kind]],
+            allow_missing=True,
+        )
+        is None
+    )
+
+
+@pytest.mark.parametrize(
+    "diagnostic",
+    [
+        "Cannot connect to the Docker daemon: no such file or directory",
+        "authorization denied for network p100-064-test-network",
+        "Error response from daemon: network unrelated-network not found",
+    ],
+)
+def test_inspection_daemon_auth_or_different_name_errors_are_not_absence(monkeypatch, diagnostic):
+    monkeypatch.setattr(
+        stack.subprocess,
+        "run",
+        lambda *a, **kw: SimpleNamespace(
+            returncode=1,
+            stdout="",
+            stderr=diagnostic,
+        ),
+    )
+    with pytest.raises(stack.StackError, match="Docker network inspect failed"):
+        stack._execute(
+            ["docker", "network", "inspect", "p100-064-test-network"],
+            allow_missing=True,
+        )
+
+
+def test_broker_log_redaction_and_bounds():
+    text = "ordinary startup\npassword=private\nhttps://user:private@example.test/a\n" + "x" * 20000
+    logs = stack._safe_logs(text)
+    assert len(logs) <= 16000 and "private" not in logs
+    assert "private" not in stack._safe_logs("token: private\nhttps://u:private@example.test/")
+    assert stack._safe_logs("password=" + "x" * 20000) == "[sensitive diagnostic line redacted]"
