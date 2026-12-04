@@ -52,8 +52,10 @@ an occupied port or existing target resources. Each run needs a unique lowercase
 `default`), accepts only a local Unix socket, and rejects ambient Docker endpoint
 or configuration overrides. Public image pulls use a project-owned empty Docker
 configuration, without the operator's credential helpers. Startup builds an
-instance-specific broker image from the digest-pinned Redpanda base, applying six
-exact Debian security-package upgrades from signed official repository metadata.
+instance-specific broker image from the digest-pinned Redpanda base, applying eleven
+exact Debian package upgrades from signed official `trixie` main and
+`trixie-security` repository metadata. The simulated install plan permits only
+those eleven package changes and no removals; installed versions are asserted.
 The derived image is tagged `${P100_PROJECT}-broker:1.0.0`; it is not published to
 a registry. See the architecture document for package versions and scan scope.
 
@@ -205,11 +207,18 @@ preservation and owned-resource cleanup using the unmodified pinned base image.
 Its image scan found 486 vulnerability/package occurrences, including 71 fixable
 HIGH occurrences, so that run did **not** satisfy the release security gate.
 
-The derived image adds exact official Debian security updates for the six affected
-packages. The final derived-image build, runtime replay, vulnerability scan and
-cleanup gates are pending at this documentation checkpoint. Earlier base-image
-runtime results are not evidence that the derived image has passed those gates.
-See `docs/verification.md` and release artifacts for the final recorded outcome.
+The first derived-image [Linux run 47263478638](https://github.com/davidkairu1999/064-event-streaming-pipeline/actions/runs/47263478638)
+passed actual runtime, cleanup and the fixable HIGH/CRITICAL scan gate after six
+exact upgrades. Its scan still reported 395 occurrences: 57 HIGH, 144 MEDIUM,
+182 LOW and 12 UNKNOWN across 184 advisory IDs. Those results describe that
+six-package image, not a clean image or the latest build.
+
+The final derived recipe additionally upgrades `libc-bin`, `libc6`,
+`libnghttp2-14`, `login.defs` and `passwd` to exact available fixed versions.
+Build, runtime replay, scan and cleanup for the eleven-package recipe remain
+pending at this documentation checkpoint. Earlier image results do not establish
+the final image's findings. See `docs/verification.md` and release artifacts for
+the final recorded outcome.
 
 ## Deliberate limits and pending learning
 

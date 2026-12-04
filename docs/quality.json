@@ -53,11 +53,12 @@
     "status": "PASS",
     "python": "3.12.2",
     "platform": "macOS-26.7.4-arm64-arm-64bit",
-    "wheel_sha256": "a8da4950bf25ab8fae44f95be748a1c11a49290b3b62cfc5193382dc507c10ea",
-    "source_archive_sha256": "23bd98c8859a0eb8e84a1f997e6c33deaaf4614b923914074cb1b23809459c21",
+    "wheel_sha256": "9a8958f70c65b583401bc007fb11c6ece98093374c2f981c03b21a545ae5b080",
+    "source_archive_sha256": "b48d6f77ab5cb12463ac140e687f969aac6620536b2e6b1a3664afd8b5efada4",
     "source_archive_contents_verified": true,
     "imported_from_installed_environment": true,
     "demo_passed": true,
     "temporary_environment_removed": true
-  }
+  },
+  "validation_note": "Application Python, dependencies and tests unchanged since the full154-test gate; final exact OS package pins and documentation were followed by source/wheel rebuild and clean installed-package verification. Actual derived image validation is a separate Linux CI gate."
 }

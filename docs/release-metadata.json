@@ -13,7 +13,7 @@
     "pytest",
     "GitHub Actions"
   ],
-  "architecture": "A resource-limited loopback Redpanda broker built from a digest-pinned base plus six exact official Debian security-package upgrades receives schema-versioned synthetic events keyed by order ID across two stable partitions. Consumers commit SQLite events, receipts, positions and hash-only rejections atomically, then synchronously commit Kafka offsets; persisted fingerprints make the crash-window replay repeat-safe.",
+  "architecture": "A resource-limited loopback Redpanda broker built from a digest-pinned base plus eleven exact official Debian package upgrades from signed trixie main and trixie-security metadata receives schema-versioned synthetic events keyed by order ID across two stable partitions. Consumers commit SQLite events, receipts, positions and hash-only rejections atomically, then synchronously commit Kafka offsets; persisted fingerprints make the crash-window replay repeat-safe.",
   "challenges": [
     "Keeping broker offset commits strictly after durable sink transactions while safely replaying the crash window.",
     "Distinguishing duplicate event delivery from conflicting IDs and conflicting payloads at persisted offsets.",
@@ -24,14 +24,14 @@
     "Use at-least-once delivery with transactional local deduplication; explicitly disable automatic offset commit and storage.",
     "Bound message sizes, retries, consumer deadlines and hash-only invalid-event quarantine.",
     "Use two explicit partitions, a deterministic SHA-256 order-key mapping, pinned broker/client versions and owned loopback Compose resources.",
-    "Build a per-instance local broker image with six exact Debian security updates; scan its actual image ID and remove only the verified derived tag during cleanup."
+    "Build a per-instance local broker image with eleven exact Debian package updates with an install-plan allowlist, no removals and post-install version assertions; scan its actual image ID and remove only the verified derived tag during cleanup."
   ],
   "limitations": [
     "At-least-once delivery; no universal exactly-once processing or global cross-partition order.",
     "Single local SQLite sink and single development broker; dev-container fsync bypass prevents production durability claims.",
     "New owned topics begin at offset zero; missing contiguous history fails closed. Receipt/event caps require a new isolated lab run when reached.",
     "The reserved dead-letter topic is unimplemented; invalid payloads are retained only as hashes and reason codes.",
-    "The pre-remediation base-image run passed runtime but failed its security gate; final derived-image build/runtime/scan/cleanup evidence is pending at this authoring checkpoint."
+    "The six-package derived-image run passed runtime and the fixable HIGH/CRITICAL gate while retaining 395 findings (57 HIGH); final eleven-package image build/runtime/scan/cleanup evidence is pending at this authoring checkpoint."
   ],
   "challenge": "Add a bounded dead-letter topic with explicit synthetic replay and idempotency verification. Reserved; unimplemented.",
   "resume_draft": "Built a Kafka-compatible streaming laboratory with stable partition keys, transactional SQLite receipts, event deduplication, explicit post-processing offset commits and a real-broker restart/replay verification harness.",

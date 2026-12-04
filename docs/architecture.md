@@ -134,27 +134,33 @@ docker.io/redpandadata/redpanda:v26.3.1@sha256:260532f70fd840bf2159106bd4ef900f1
 
 The stack builds an instance-specific derived image tagged
 `${P100_PROJECT}-broker:1.0.0`. It keeps the Redpanda version and applies only these
-six explicit Debian security-package upgrades:
+eleven explicit Debian package upgrades:
 
-| Package | Exact requested version |
-| --- | --- |
-| `krb5-locales` | `1.21.3-5+deb13u2` |
-| `libgssapi-krb5-2` | `1.21.3-5+deb13u2` |
-| `libk5crypto3` | `1.21.3-5+deb13u2` |
-| `libkrb5-3` | `1.21.3-5+deb13u2` |
-| `libkrb5support0` | `1.21.3-5+deb13u2` |
-| `libzstd1` | `1.5.7+dfsg-1+deb13u1` |
+| Package | Exact requested version | Official repository |
+| --- | --- | --- |
+| `krb5-locales` | `1.21.3-5+deb13u2` | `trixie-security` |
+| `libgssapi-krb5-2` | `1.21.3-5+deb13u2` | `trixie-security` |
+| `libk5crypto3` | `1.21.3-5+deb13u2` | `trixie-security` |
+| `libkrb5-3` | `1.21.3-5+deb13u2` | `trixie-security` |
+| `libkrb5support0` | `1.21.3-5+deb13u2` | `trixie-security` |
+| `libzstd1` | `1.5.7+dfsg-1+deb13u1` | `trixie-security` |
+| `libc-bin` | `2.41-12+deb13u5` | `trixie` main |
+| `libc6` | `2.41-12+deb13u5` | `trixie` main |
+| `libnghttp2-14` | `1.64.0-1.1+deb13u2` | `trixie` main |
+| `login.defs` | `1:4.17.4-2+deb13u1` | `trixie-security` |
+| `passwd` | `1:4.17.4-2+deb13u1` | `trixie-security` |
 
-Package installation uses the official Debian `trixie-security` source and signed
-metadata; no private registry or cloud credentials are supplied. A simulated
-installation plan is allowlisted to these six packages before changes are made,
-and their installed versions are asserted afterward. Exact version
-availability is a build prerequisite, and unavailable versions must fail rather
-than silently resolving to different package versions. Build-time package changes
-are separate from runtime permissions: the broker runs as UID/GID 101 after the
-build. The actual derived image ID and package inventory, rather than a tag alone,
-identify the image examined by runtime checks and scanning. The image is local to
-this owned laboratory instance and is not pushed to a registry.
+Package installation uses only official Debian `trixie` main and
+`trixie-security` sources with signed metadata; no private registry or cloud
+credentials are supplied. A simulated installation plan is allowlisted to these
+eleven packages with no package removals before changes are made, and their
+installed versions are asserted afterward. Exact version availability is a build
+prerequisite; unavailable versions fail rather than silently resolving to other
+versions. This is a bounded package update, not a general distribution upgrade.
+Build-time package changes are separate from runtime permissions: the broker runs
+as UID/GID 101 afterward. The actual derived image ID and package inventory,
+rather than a tag alone, identify the image examined by runtime checks and
+scanning. The image is local to the owned instance and is not pushed to a registry.
 
 One nonroot broker runs with one CPU, 768M Seastar memory, a 1,200 MiB container
 memory cap and 128 PIDs. It drops Linux capabilities and enables no-new-privileges.
@@ -220,11 +226,16 @@ No clean-image or complete native C++ vulnerability-coverage claim is made.
 
 The pre-remediation base-image scan from Linux run 47262083246 detected 486
 vulnerability/package occurrences across 203 unique advisories, including 71
-fixable HIGH occurrences. Although its broker/replay/cleanup checks passed, the
-security gate failed. The six explicit upgrades address the packages identified
-by that scan; they do not by themselves establish a clean image. The final
-derived-image build/runtime/scan/cleanup verification is pending at this authoring
-checkpoint and must be recorded separately before a full release PASS.
+fixable HIGH occurrences; its runtime passed but security gate failed. The first
+derived-image run 47263478638, with six exact upgrades, passed runtime, cleanup
+and the fixable HIGH/CRITICAL scan gate. It retained 395 findings: 57 HIGH,
+144 MEDIUM, 182 LOW and 12 UNKNOWN across 184 advisory IDs. That scan is evidence
+for the six-package image only and does not establish a clean image.
+
+The latest recipe adds five available lower-severity fixes, bringing the exact
+allowlist to eleven packages. Its final build/runtime/scan/cleanup verification
+remains pending at this authoring checkpoint; the final release must record the
+new image ID, runtime evidence and scan inventory before claiming its outcome.
 
 The reserved dead-letter-topic/replay challenge remains unimplemented. Personal
 review, walkthrough and independent practice remain pending.
