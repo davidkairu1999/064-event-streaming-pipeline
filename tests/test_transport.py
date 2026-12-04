@@ -394,3 +394,45 @@ def test_existing_topic_with_oversized_message_limit_is_rejected(monkeypatch):
     monkeypatch.setattr(transport, "AdminClient", lambda settings: admin)
     with pytest.raises(StreamError, match="message"):
         transport.ensure_topic(TOPIC)
+
+
+@pytest.mark.parametrize(
+    "exception", [KafkaException(KafkaError(KafkaError._INVALID_ARG)), ValueError("invalid")]
+)
+def test_native_constructor_failure_is_a_controlled_error(monkeypatch, exception):
+    def fail_constructor(_settings):
+        raise exception
+
+    monkeypatch.setattr(transport, "Consumer", fail_constructor)
+    with pytest.raises(StreamError, match="consumer configuration failed"):
+        transport.consume("not-opened.sqlite", TOPIC, GROUP, max_records=1)
+
+
+def test_actual_native_consumer_configuration_constructs_and_closes_without_broker():
+    """Native config compatibility only; no subscribe, poll, delivery or broker claim."""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    code = """
+from confluent_kafka import Consumer
+from streamlab.transport import consumer_settings
+settings = consumer_settings('p100-064-native-test-orders', 'p100-064-native-test-consumer')
+assert settings['message.max.bytes'] <= settings['fetch.max.bytes']
+assert settings['receive.message.max.bytes'] >= settings['fetch.max.bytes'] + 512
+settings['log_level'] = 0
+client = Consumer(settings)
+client.close()
+print('native consumer constructed and closed; no broker interaction asserted')
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=Path(__file__).resolve().parents[1],
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "native consumer constructed and closed" in result.stdout
+    assert not result.stderr

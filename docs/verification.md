@@ -28,10 +28,10 @@ No cloud account, private records or public service is needed. Runtime observati
 
 The full quality runner passed: Ruff lint and format, pytest, dependency consistency, hash-locked dependency audit, source/wheel builds, and a clean installed-wheel demonstration.
 
-- Tests: 138 collected, 0 failures, 0 errors, 0 skipped.
-- Statements: 376/381 (98.69%).
+- Tests: 141 collected, 0 failures, 0 errors, 0 skipped.
+- Statements: 379/384 (98.70%).
 - Branches: 149/154 (96.75%).
-- Combined coverage: 98.13%.
+- Combined coverage: 98.14%.
 - Dependency audit: 40 distributions, 0 known findings at audit time.
 - Installed wheel: verified package import from isolated environment; real synthetic demo passed; temporary wheel environment removed.
 

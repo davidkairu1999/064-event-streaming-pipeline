@@ -137,7 +137,9 @@ def consumer_settings(topic, group, bootstrap=BOOTSTRAP):
         "auto.offset.reset": "earliest",
         "session.timeout.ms": 6000,
         "max.poll.interval.ms": 30000,
+        "message.max.bytes": 65536,
         "fetch.max.bytes": 131072,
+        "receive.message.max.bytes": 262144,
         "max.partition.fetch.bytes": 65536,
         "queued.max.messages.kbytes": 8192,
         "queued.min.messages": 1,
@@ -220,7 +222,10 @@ def consume(
         raise StreamError("timeout must be positive and at most 60 seconds")
     if type(max_invalid) is not int or not 1 <= max_invalid <= 100:
         raise StreamError("max_invalid must be 1 through 100")
-    consumer = Consumer(settings)
+    try:
+        consumer = Consumer(settings)
+    except (KafkaException, ValueError) as exc:
+        raise StreamError("consumer configuration failed") from exc
     try:
         return _consume(
             consumer, database, topic, max_records, timeout, fail_before_commit, max_invalid

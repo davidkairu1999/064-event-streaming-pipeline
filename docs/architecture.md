@@ -114,7 +114,10 @@ Application schema size is 4,096 bytes; delivery size is at most 65,536 bytes an
 key size at most 256 bytes. The owned topic sets `max.message.bytes=65536`, verified
 through the broker configuration API; Kafka applies that setting to record batches
 with protocol overhead. Individual fetch caps are soft in Kafka and are not the
-only defense against oversized data. Consumer prefetch is set to 8 MiB with one
+only defense against oversized data. Native consumer message/fetch/receive limits are explicitly compatible at 65,536,
+131,072 and 262,144 bytes respectively. An actual constructor/close smoke test
+checks these settings without claiming broker delivery.
+Consumer prefetch is set to 8 MiB with one
 minimum queued message, plus native library/batch overhead. State caps are 10,000
 events, 20,000 receipts and 1,000 rejections. The producer queue is also bounded.
 
